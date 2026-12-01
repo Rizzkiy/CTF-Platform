@@ -1,6 +1,8 @@
+import os
 from datetime import datetime, timedelta
 from flask import Blueprint, jsonify, render_template, request
-from CTFd.models import Users, db
+from CTFd.models import Users, Solves, db
+from CTFd.utils import get_config, set_config
 from CTFd.utils.decorators import admins_only, authed_only
 from CTFd.utils.user import get_current_user
 from CTFd.plugins.ctfd_compose.models import ComposeChallenge, ComposeContainer
@@ -13,9 +15,22 @@ from CTFd.plugins.ctfd_compose.utils.docker_compose import (
     generate_flag,
     get_public_host,
     list_available_challenges,
+    test_worker_connection,
 )
 
 compose_api = Blueprint("compose_api", __name__, template_folder="templates")
+
+
+def is_challenge_solved(user, challenge_id):
+    if not user:
+        return False
+    return (
+        Solves.query.filter_by(
+            account_id=user.account_id,
+            challenge_id=challenge_id,
+        ).first()
+        is not None
+    )
 
 
 def format_container_data(container: ComposeContainer, challenge: ComposeChallenge):
@@ -62,6 +77,9 @@ def get_container():
     if not challenge:
         return jsonify({"success": False, "message": "Challenge not found"}), 404
 
+    if is_challenge_solved(user, challenge.id):
+        return jsonify({"success": True, "data": {"status": "solved"}})
+
     container = ComposeContainer.query.filter_by(
         user_id=user.id,
         challenge_id=challenge_id,
@@ -101,6 +119,12 @@ def start_container():
 
     if not challenge.compose_dir:
         return jsonify({"success": False, "message": "Challenge has no compose directory configured"}), 400
+
+    if is_challenge_solved(user, challenge.id):
+        return jsonify({
+            "success": False,
+            "message": "Challenge already solved! You cannot launch a new container.",
+        }), 400
 
     # Check if user already has this container running
     existing = ComposeContainer.query.filter_by(
@@ -202,6 +226,9 @@ def renew_container():
         challenge_id=challenge.id,
         status="running",
     ).first()
+
+    if is_challenge_solved(user, challenge.id):
+        return jsonify({"success": False, "message": "Challenge already solved"}), 400
 
     if not container:
         return jsonify({"success": False, "message": "No active container found"}), 404
@@ -368,3 +395,84 @@ def admin_destroy_container():
 def admin_get_challenge_dirs():
     dirs = list_available_challenges()
     return jsonify({"success": True, "data": dirs})
+
+
+@compose_api.route("/api/v1/plugins/ctfd_compose/admin/settings", methods=["GET"])
+@admins_only
+def admin_get_settings():
+    host = os.environ.get("COMPOSE_HOST") or get_config("compose_host") or ""
+    detected = request.host.split(":")[0] if request else "127.0.0.1"
+    return jsonify({
+        "success": True,
+        "data": {
+            "compose_host": host,
+            "detected_host": detected,
+        }
+    })
+
+
+@compose_api.route("/api/v1/plugins/ctfd_compose/admin/settings", methods=["POST"])
+@admins_only
+def admin_update_settings():
+    data = request.get_json() or {}
+    host = data.get("compose_host", "").strip()
+    set_config("compose_host", host)
+    return jsonify({
+        "success": True,
+        "message": "Host configuration saved successfully!",
+        "data": {"compose_host": host}
+    })
+
+
+@compose_api.route("/api/v1/plugins/ctfd_compose/admin/node-config", methods=["GET"])
+@admins_only
+def admin_get_node_config():
+    worker_url = os.environ.get("WORKER_URL") or get_config("worker_url") or ""
+    worker_token = os.environ.get("WORKER_TOKEN") or get_config("worker_token") or ""
+    mode = "remote" if worker_url else "local"
+
+    return jsonify({
+        "success": True,
+        "data": {
+            "mode": mode,
+            "worker_url": worker_url,
+            "worker_token": worker_token,
+        }
+    })
+
+
+@compose_api.route("/api/v1/plugins/ctfd_compose/admin/node-config", methods=["POST"])
+@admins_only
+def admin_update_node_config():
+    data = request.get_json() or {}
+    worker_url = data.get("worker_url", "").strip()
+    worker_token = data.get("worker_token", "").strip()
+
+    set_config("worker_url", worker_url)
+    set_config("worker_token", worker_token)
+
+    mode = "remote" if worker_url else "local"
+    return jsonify({
+        "success": True,
+        "message": f"Runner mode updated to {mode.upper()}!",
+        "data": {
+            "mode": mode,
+            "worker_url": worker_url,
+        }
+    })
+
+
+@compose_api.route("/api/v1/plugins/ctfd_compose/admin/node-config/test", methods=["POST"])
+@admins_only
+def admin_test_node_connection():
+    data = request.get_json() or {}
+    worker_url = data.get("worker_url", "").strip()
+    worker_token = data.get("worker_token", "").strip()
+
+    if not worker_url:
+        return jsonify({"success": False, "message": "Worker URL is required"}), 400
+
+    result = test_worker_connection(worker_url, worker_token)
+    return jsonify(result)
+
+

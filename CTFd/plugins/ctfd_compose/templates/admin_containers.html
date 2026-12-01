@@ -30,6 +30,63 @@
         </div>
     </div>
 
+    <div class="row mb-4">
+        <!-- Challenge Runner Node (Multi-Server) -->
+        <div class="col-lg-6 mb-3 mb-lg-0">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 fw-bold"><i class="fas fa-network-wired me-2"></i> Challenge Runner Node</h5>
+                    <span id="node-mode-badge" class="badge bg-secondary">Loading...</span>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-3">
+                        Choose whether containers run locally on this CTFd server (Standalone) or on a dedicated remote Challenge Server (Multi-Server).
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Worker Node URL (Server B)</label>
+                        <input type="text" class="form-control form-control-sm" id="worker_url_input" placeholder="e.g. http://103.45.67.89:8080 (Leave empty for Local Mode)">
+                        <small class="text-muted">Empty = Local Docker (Single Server). Filled = Remote Worker (Multi-Server).</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Worker Secret Token</label>
+                        <input type="password" class="form-control form-control-sm" id="worker_token_input" placeholder="Shared secret token configured in worker .env">
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-info btn-sm" type="button" id="btn-test-node" onclick="testNodeConnection()">
+                            <i class="fas fa-plug me-1"></i> Test Connection
+                        </button>
+                        <button class="btn btn-primary btn-sm" type="button" id="btn-save-node" onclick="saveNodeConfig()">
+                            <i class="fas fa-save me-1"></i> Save Node Settings
+                        </button>
+                    </div>
+                    <div id="node-alert" class="small mt-2" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Public Domain / Host Settings -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold"><i class="fas fa-globe me-2"></i> Public Domain / Host Settings</h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-2">
+                        Configure the public domain or IP address that contestants will use to connect to dynamic containers (e.g. <code>chal.domain.com</code> or VPS public IP).
+                        If left blank, the system automatically uses the current incoming browser hostname (<code><span id="detected-host-text">127.0.0.1</span></code>) or the worker host.
+                    </p>
+                    <div class="input-group mb-2">
+                        <input type="text" class="form-control" id="compose_host_input" placeholder="e.g. ctf.domain.com or 103.23.45.67">
+                        <button class="btn btn-primary" type="button" id="btn-save-host" onclick="saveHostSettings()">
+                            <i class="fas fa-save me-1"></i> Save Domain
+                        </button>
+                    </div>
+                    <div id="host-save-alert" class="small mt-2" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="card shadow-sm mb-5">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h5 class="mb-0 fw-bold"><i class="fas fa-list me-2"></i> Running Container Instances</h5>
@@ -184,7 +241,155 @@ function actionDestroy(id) {
     });
 }
 
+function loadSettings() {
+    CTFd.fetch('/api/v1/plugins/ctfd_compose/admin/settings', {
+        method: 'GET'
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success && res.data) {
+            if (res.data.compose_host) {
+                $('#compose_host_input').val(res.data.compose_host);
+            }
+            if (res.data.detected_host) {
+                $('#detected-host-text').text(res.data.detected_host);
+            }
+        }
+    })
+    .catch(err => console.error('Failed to load host settings:', err));
+}
+
+function saveHostSettings() {
+    const hostVal = $('#compose_host_input').val().trim();
+    const btn = $('#btn-save-host');
+    const alertBox = $('#host-save-alert');
+
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+    alertBox.hide();
+
+    CTFd.fetch('/api/v1/plugins/ctfd_compose/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compose_host: hostVal })
+    })
+    .then(r => r.json())
+    .then(res => {
+        btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save Domain');
+        if (res.success) {
+            alertBox.removeClass('text-danger').addClass('text-success')
+                .html(`<i class="fas fa-check-circle me-1"></i> ${res.message || 'Domain saved!'}`).show();
+            setTimeout(() => alertBox.fadeOut(), 4000);
+        } else {
+            alertBox.removeClass('text-success').addClass('text-danger')
+                .html(`<i class="fas fa-exclamation-triangle me-1"></i> ${res.message || 'Failed to save'}`).show();
+        }
+    })
+    .catch(err => {
+        btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save Domain');
+        alertBox.removeClass('text-success').addClass('text-danger')
+            .html('<i class="fas fa-exclamation-triangle me-1"></i> Network error while saving').show();
+    });
+}
+
+function loadNodeConfig() {
+    CTFd.fetch('/api/v1/plugins/ctfd_compose/admin/node-config', { method: 'GET' })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success && res.data) {
+            $('#worker_url_input').val(res.data.worker_url || '');
+            $('#worker_token_input').val(res.data.worker_token || '');
+            updateNodeBadge(res.data.mode);
+        }
+    })
+    .catch(err => console.error('Failed to load node config:', err));
+}
+
+function updateNodeBadge(mode) {
+    const badge = $('#node-mode-badge');
+    if (mode === 'remote') {
+        badge.removeClass('bg-secondary bg-success').addClass('bg-info text-white').html('<i class="fas fa-cloud me-1"></i> Remote Worker');
+    } else {
+        badge.removeClass('bg-info').addClass('bg-secondary text-white').html('<i class="fas fa-desktop me-1"></i> Local Docker');
+    }
+}
+
+function testNodeConnection() {
+    const url = $('#worker_url_input').val().trim();
+    const token = $('#worker_token_input').val().trim();
+    const alertBox = $('#node-alert');
+    const btn = $('#btn-test-node');
+
+    if (!url) {
+        alertBox.removeClass('text-success text-danger').addClass('text-warning')
+            .html('<i class="fas fa-info-circle me-1"></i> Worker URL is empty. Current mode is Local Docker (Standalone).').show();
+        return;
+    }
+
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Testing...');
+    alertBox.hide();
+
+    CTFd.fetch('/api/v1/plugins/ctfd_compose/admin/node-config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worker_url: url, worker_token: token })
+    })
+    .then(r => r.json())
+    .then(res => {
+        btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i> Test Connection');
+        if (res.success) {
+            alertBox.removeClass('text-danger text-warning').addClass('text-success')
+                .html(`<i class="fas fa-check-circle me-1"></i> <strong>Connected successfully!</strong> Latency: ${res.latency_ms}ms | Status: ${res.status} | Active Containers: ${res.active_containers} | Challenges: ${res.challenges_count}`).show();
+        } else {
+            alertBox.removeClass('text-success text-warning').addClass('text-danger')
+                .html(`<i class="fas fa-times-circle me-1"></i> <strong>Connection failed:</strong> ${res.message}`).show();
+        }
+    })
+    .catch(err => {
+        btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i> Test Connection');
+        alertBox.removeClass('text-success text-warning').addClass('text-danger')
+            .html(`<i class="fas fa-times-circle me-1"></i> Network error: ${err}`).show();
+    });
+}
+
+function saveNodeConfig() {
+    const url = $('#worker_url_input').val().trim();
+    const token = $('#worker_token_input').val().trim();
+    const alertBox = $('#node-alert');
+    const btn = $('#btn-save-node');
+
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+    alertBox.hide();
+
+    CTFd.fetch('/api/v1/plugins/ctfd_compose/admin/node-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worker_url: url, worker_token: token })
+    })
+    .then(r => r.json())
+    .then(res => {
+        btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save Node Settings');
+        if (res.success) {
+            updateNodeBadge(res.data.mode);
+            alertBox.removeClass('text-danger text-warning').addClass('text-success')
+                .html(`<i class="fas fa-check-circle me-1"></i> ${res.message}`).show();
+            setTimeout(() => alertBox.fadeOut(), 4000);
+            loadChallengeDirs();
+            loadContainers();
+        } else {
+            alertBox.removeClass('text-success text-warning').addClass('text-danger')
+                .html(`<i class="fas fa-times-circle me-1"></i> ${res.message}`).show();
+        }
+    })
+    .catch(err => {
+        btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save Node Settings');
+        alertBox.removeClass('text-success text-warning').addClass('text-danger')
+            .html('<i class="fas fa-times-circle me-1"></i> Failed to save node config').show();
+    });
+}
+
 $(document).ready(function() {
+    loadNodeConfig();
+    loadSettings();
     loadChallengeDirs();
     loadContainers();
     // Auto-refresh every 30 seconds

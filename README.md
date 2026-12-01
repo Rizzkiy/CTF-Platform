@@ -1,75 +1,86 @@
-# 🚀 CTFd + CTFd-Compose (Dynamic Docker Compose Platform)
+# 🚩 CTF-Platform (CTFd Dynamic Platform)
 
-[![Docker Compose](https://img.shields.io/badge/Docker%20Compose-Ready-blue?logo=docker)](https://docs.docker.com/compose/)
-[![CTFd Version](https://img.shields.io/badge/CTFd-v3.7+-red.svg?logo=ctfd)](https://github.com/CTFd/CTFd)
-[![Plugin](https://img.shields.io/badge/Plugin-CTFd--Compose-0db7ed.svg?logo=docker)](CTFd/plugins/ctfd_compose)
+[![Docker Compose](https://img.shields.io/badge/Docker%20Compose-Ready-blue?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![CTFd Version](https://img.shields.io/badge/CTFd-v3.7+-red.svg?logo=ctfd&logoColor=white)](https://github.com/CTFd/CTFd)
+[![Plugin](https://img.shields.io/badge/Plugin-CTFd--Compose-0db7ed.svg?logo=docker&logoColor=white)](CTFd/plugins/ctfd_compose)
+[![Theme](https://img.shields.io/badge/Theme-Owl%20CTF-ff1a1a.svg?logo=firefoxbrowser&logoColor=white)](CTFd/themes/owl-ctf)
+[![Nginx](https://img.shields.io/badge/Reverse%20Proxy-Nginx-009639.svg?logo=nginx&logoColor=white)](https://nginx.org/)
+[![Database](https://img.shields.io/badge/Database-MariaDB%2010.11-003545.svg?logo=mariadb&logoColor=white)](https://mariadb.org/)
+[![Cache](https://img.shields.io/badge/Cache-Redis%204-DC382D.svg?logo=redis&logoColor=white)](https://redis.io/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
-> **Solusi All-in-One CTF Platform dengan Dynamic Docker Container berbasis `docker-compose.yml`!**
-> 
-> Capek dan pusing setup **CTFd-Whale** yang ribet karena harus Docker Swarm, routing FRP client-server, overlay network yang sering hilang, dan konfigurasi template rumit?
-> 
-> Proyek ini menghadirkan **`ctfd_compose`** — plugin modern dan sederhana untuk men-deploy dynamic container per-pemain langsung dari folder berisi file **`docker-compose.yml`**! Anda tinggal meletakkan folder soal di `challenges/<nama_soal>/` dan CTFd akan otomatis mengatur deployment via `docker compose`.
-> 
-> Cocok untuk Anda yang **mager setup dari nol**: tinggal jalankan **`docker compose up -d --build`** dan platform langsung siap digunakan!
+> **Solusi All-in-One CTF Platform siap pakai berbasis CTFd modern, dengan dynamic docker container multi-layanan (`docker-compose.yml`), arsitektur multi-server (Master-Worker), anti-cheat dynamic flag, serta integrasi tema premium Owl CTF.**
+
+Platform ini dirancang khusus bagi penyelenggara kompetisi CTF (sekolah, universitas, komunitas, hingga skala korporat/nasional) yang menginginkan infrastruktur tantangan dinamis yang stabil, mudah dirawat, dan cepat di-deploy tanpa kerumitan Docker Swarm maupun FRP proxy.
 
 ---
 
 ## 📌 Daftar Isi
-- [Kenapa Beralih dari CTFd-Whale ke CTFd-Compose?](#-kenapa-beralih-dari-ctfd-whale-ke-ctfd-compose)
-- [Fitur Utama](#-fitur-utama)
-- [Arsitektur Sistem](#-arsitektur-sistem)
-- [Cara Menjalankan (Quick Start)](#-cara-menjalankan-quick-start)
-- [Panduan Membuat Soal Baru](#-panduan-membuat-soal-baru)
-  - [1. Struktur Folder Soal](#1-struktur-folder-soal)
-  - [2. Contoh Soal Web (HTTP)](#2-contoh-soal-web-http)
-  - [3. Contoh Soal Pwn / Netcat (TCP)](#3-contoh-soal-pwn--netcat-tcp)
-  - [4. Mendaftarkan Soal di Admin CTFd](#4-mendaftarkan-soal-di-admin-ctfd)
-- [Fitur Admin Dashboard](#-fitur-admin-dashboard)
-- [Cara Reset Total (Fresh Install)](#-cara-reset-total-fresh-install)
-- [Lisensi](#-lisensi)
-
----
-
-## 💡 Kenapa Beralih dari CTFd-Whale ke CTFd-Compose?
-
-| Fitur | CTFd-Whale 🐳 | CTFd-Compose 🚀 (Repositori Ini) |
-|---|---|---|
-| **Format Soal** | Harus Dockerfile terpisah & image registry | Cukup folder dengan **`docker-compose.yml`** |
-| **Docker Swarm** | **Wajib** (Sering error overlay network & label) | **Tidak butuh Swarm** (Docker standalone biasa) |
-| **FRP / Proxy** | Wajib setup FRPS & FRPC + token rahasia | **Direct Port Mapping** (Lebih cepat & stabil) |
-| **Rebuild Soal** | Sulit, harus push ke registry lagi | **1 Klik Rebuild** (`docker compose up -d --build`) |
-| **Restart Container** | Manual via docker service cli | **1 Klik Restart** langsung dari Admin Panel |
-| **Auto Cleanup** | Mengandalkan scheduler complex | **Background Worker** otomatis hapus container expired |
+- [✨ Fitur Utama](#-fitur-utama)
+- [🏗 Arsitektur Sistem](#-arsitektur-sistem)
+  - [1. Mode Standalone (1 Server)](#1-mode-standalone-1-server)
+  - [2. Mode Multi-Server Distributed (Master-Worker)](#2-mode-multi-server-distributed-master-worker)
+- [🏁 Cara Menjalankan (Quick Start)](#-cara-menjalankan-quick-start)
+  - [Pilihan A: Mode Standalone (Single Server)](#pilihan-a-mode-standalone-single-server)
+  - [Pilihan B: Mode Multi-Server (Server A Master & Server B Worker)](#pilihan-b-mode-multi-server-server-a-master--server-b-worker)
+- [📦 Panduan Membuat Soal Dynamic Docker](#-panduan-membuat-soal-dynamic-docker)
+  - [1. Struktur Direktori Soal](#1-struktur-direktori-soal)
+  - [2. Variabel Khusus: `${PORT}` dan `${FLAG}`](#2-variabel-khusus-port-dan-flag)
+  - [3. Contoh Soal Web (HTTP)](#3-contoh-soal-web-http)
+  - [4. Contoh Soal Pwn / Netcat (TCP)](#4-contoh-soal-pwn--netcat-tcp)
+  - [5. Contoh Soal Kompleks Multi-Container (Web + DB)](#5-contoh-soal-kompleks-multi-container-web--db)
+  - [6. Cara Registrasi Soal di Admin CTFd](#6-cara-registrasi-soal-di-admin-ctfd)
+- [🛡️ Fitur Admin Dashboard (`/admin/compose`)](#️-fitur-admin-dashboard-admincompose)
+- [🦉 Mengaktifkan Owl CTF Theme](#-mengaktifkan-owl-ctf-theme)
+- [🧹 Pemeliharaan & Reset Total (Fresh Install)](#-pemeliharaan--reset-total-fresh-install)
+- [❓ FAQ & Troubleshooting](#-faq--troubleshooting)
+- [📄 Lisensi & Kredit](#-lisensi--kredit)
 
 ---
 
 ## ✨ Fitur Utama
 
-* 🎮 **Kontrol Pemain Lengkap:**
-  * **Launch Instance:** Menjalankan instance baru via `docker compose up -d`.
-  * **Timer & Countdown:** Menampilkan waktu hitung mundur durasi kontainer secara realtime.
-  * **Renew Time:** Menambah durasi waktu aktif container (misal +10 menit) dengan batas maksimal yang dapat diatur admin.
-  * **Destroy Instance:** Menghentikan dan menghapus container + volume (`docker compose down -v`).
-* 🚩 **Dynamic Flag Otomatis:**
-  * Flag unik dihasilkan secara dinamis untuk setiap kontainer yang dibuat.
-  * Flag di-inject ke dalam kontainer melalui environment variable `${FLAG}`.
-  * CTFd memverifikasi flag secara otomatis saat pemain melakukan submit.
-* 🔌 **Port Host Otomatis:**
-  * Port host (rentang 30000–40000) dialokasikan otomatis dan di-inject via variable `${PORT}`.
-* 🛠 **Admin Management Dashboard:**
-  * Halaman `/admin/compose` di admin panel untuk memonitor semua container yang sedang aktif.
-  * Tombol **Restart**, **Rebuild & Start**, dan **Force Destroy**.
-  * Otomatis mendeteksi folder-folder soal yang tersedia di direktori `challenges/`.
-* 🧹 **Auto-Expiry Cleanup:**
-  * Background worker yang otomatis memeriksa kontainer kadaluarsa dan membersihkannya tanpa membebani server.
+### 🐳 1. Dynamic Multi-Container berbasis Docker Compose
+* **Multi-Service Native:** Buat soal kompleks yang membutuhkan lebih dari satu kontainer (misalnya: Web + MySQL + Redis, atau Web + Bot Headless Chrome) cukup dengan satu file `docker-compose.yml`.
+* **Tanpa Docker Swarm:** Berjalan langsung di Docker Engine standalone reguler, jauh lebih stabil dan bebas dari masalah *overlay network race condition*.
+* **Direct Port Allocation:** Menggunakan pemetaan port host acak (default `30000–40000`) yang aman dan cepat tanpa overhead reverse proxy tambahan.
+
+### 🌐 2. Dukungan Fleksibel: Standalone & Multi-Server (Master-Worker)
+* **Mode Standalone:** Semua layanan (CTFd, Nginx, Database, Redis, dan seluruh kontainer peserta) berjalan di satu server. Sangat cocok untuk simulasi, workshop, atau event internal.
+* **Mode Multi-Server (Master-Worker):** Web CTFd Master berada di Server A, sedangkan eksekusi kontainer soal berada di Server B (Worker Node) yang terisolasi. Komunikasi antar-server aman melalui REST API dengan autentikasi Bearer Token.
+
+### 🚩 3. Dynamic Flag & Solved-State Protection
+* **Flag Unik per Kontainer:** Setiap peserta mendapatkan flag yang berbeda secara otomatis melalui environment variable `${FLAG}`.
+* **Verifikasi Otomatis:** Flag dicatat di database dan langsung divalidasi oleh sistem ketika peserta melakukan submit.
+* **Solved Lock:** Ketika peserta berhasil men-solve soal, instance kontainer otomatis dikunci dari perpanjangan waktu atau restart baru demi menghemat pemakaian resource server.
+
+### ⏱️ 4. Kontrol Peserta Lengkap
+* **Launch & Countdown Timer:** Peserta dapat menyalakan instance soal dengan 1 klik, disertai widget hitung mundur sisa waktu secara realtime.
+* **Renew Time:** Peserta dapat memperpanjang masa aktif kontainer sesuai batas maksimal yang ditentukan oleh admin.
+* **Manual Destroy:** Peserta dapat mematikan dan membersihkan instance kontainer mereka sendiri kapan saja.
+
+### 🧹 5. Auto-Cleanup Background Worker
+* Layanan background worker otomatis memeriksa kontainer yang telah habis masa berlakunya (*expired*) dan mengeksekusi `docker compose down -v` secara bersih, termasuk membersihkan volume terkait.
+
+### 🎛️ 6. Admin Management Dashboard Lengkap
+* Monitoring seluruh kontainer yang sedang berjalan secara realtime di `/admin/compose`.
+* Informasi detail: Akun pengguna, Soal terkait, Port host, Nilai Flag yang dihasilkan, dan sisa waktu aktif.
+* Aksi instan: **Restart**, **Rebuild & Start**, dan **Force Destroy**.
+* Deteksi otomatis struktur folder soal di direktori `challenges/`.
+* Pengaturan konfigurasi Node Runner (Local vs Remote Worker) dan konfigurasi Host IP/Domain publik langsung dari antarmuka Web.
+
+### 🎨 7. Bundled Owl CTF Theme Premium
+* Dilengkapi tema kustom **Owl CTF** bertema *Dark Obsidian & Crimson Glassmorphism*, dirancang oleh SMKN 8 Malang bersama [@Rizzkiy](https://github.com/Rizzkiy).
+* Lengkap dengan efek glitch typography, live countdown arena, animasi modern, filter kategori, sound FX, dan dukungan edisi khusus Halloween.
 
 ---
 
 ## 🏗 Arsitektur Sistem
 
+### 1. Mode Standalone (1 Server)
+Semua komponen CTFd dan instance tantangan berjalan pada mesin yang sama:
 ```
-                     [ Pemain (Browser / Netcat) ]
+                     [ Peserta (Browser / Netcat) ]
                                    |
          +-------------------------+-------------------------+
          |                                                   |
@@ -78,54 +89,148 @@
          |                                                   |
          | (Mount /var/run/docker.sock)                      | (Isolated Containers)
          v                                                   v
-   [ Plugin ctfd_compose ] ---- docker compose ----> [ Chall Instance User A ]
-   (DB: MariaDB & Cache: Redis)                      [ Chall Instance User B ]
+   [ Plugin ctfd_compose ] ---- docker compose ----> [ Instance User A (web) ]
+   (DB: MariaDB & Cache: Redis)                      [ Instance User B (pwn) ]
+```
+
+### 2. Mode Multi-Server Distributed (Master-Worker)
+Web dashboard CTFd dipisahkan dari server penampung kontainer tantangan demi isolasi keamanan dan skalabilitas:
+```
+                     [ Peserta (Browser / Netcat) ]
+                        /            \
+         (Akses Web CTFd)             (Akses Layanan HTTP / Netcat)
+               /                                \
+              v                                  v
+   +---------------------+            +---------------------+
+   |   SERVER A (Master) |            |   SERVER B (Worker) |
+   |---------------------|            |---------------------|
+   | • Nginx (Port 80)   |            | • Docker Engine     |
+   | • CTFd Web UI       | -- REST -> | • ctfd-compose-worker|
+   | • Database MariaDB  |    API     |   (Port 8080)       |
+   | • Redis Cache       | (Protected | • Folder challenges/|
+   | • Plugin Compose    |   Token)   | • Dynamic Container |
+   |   (Kirim Perintah)  |            |   (Port 30000-40000)|
+   +---------------------+            +---------------------+
 ```
 
 ---
 
 ## 🏁 Cara Menjalankan (Quick Start)
 
-1. **Pastikan Docker dan Docker Compose sudah terpasang di host Linux Anda.**
-   Tidak perlu menginisialisasi Docker Swarm!
+### Pilihan A: Mode Standalone (Single Server)
+Pilihan tercepat untuk menjalankan seluruh platform di satu server atau laptop pengujian:
 
-2. **Clone repositori ini:**
+1. **Prasyarat:**
+   - Linux OS dengan **Docker Engine** dan **Docker Compose** terpasang.
+   - User memiliki akses ke Docker socket (`/var/run/docker.sock`).
+
+2. **Clone & Jalankan:**
    ```bash
    git clone https://github.com/Rizzkiy/CTF-Platform.git
    cd CTF-Platform
-   ```
 
-3. **Jalankan platform:**
-   ```bash
+   # Bangun dan jalankan semua container
    docker compose up -d --build
    ```
 
-4. **Buka browser:**
-   * Akses CTFd di: **`http://localhost`** (atau `http://IP-SERVER-ANDA`)
-   * Ikuti wizard setup awal (masukkan nama event, buat akun admin).
+3. **Akses CTFd:**
+   - Buka browser ke: **`http://localhost`** atau `http://IP-SERVER-ANDA`.
+   - Ikuti formulir wizard awal CTFd untuk membuat nama kompetisi dan akun Administrator.
 
 ---
 
-## 📦 Panduan Membuat Soal Baru
+### Pilihan B: Mode Multi-Server (Server A Master & Server B Worker)
+Pilihan yang direkomendasikan untuk event produksi skala besar demi menjaga kestabilan dan keamanan server utama.
 
-### 1. Struktur Folder Soal
-Semua soal diletakkan di dalam folder `challenges/<nama_soal>/`.
+#### Tahap 1: Setup Server B (Challenge Server / Worker Node)
+1. Salin folder `worker/` dan `challenges/` dari repositori ke Server B:
+   ```bash
+   mkdir -p /opt/ctfd-worker
+   scp -r worker challenges user@IP_SERVER_B:/opt/ctfd-worker/
+   ```
+2. Di Server B, masuk ke folder worker dan buat file `.env`:
+   ```bash
+   cd /opt/ctfd-worker/worker
+   cp .env.example .env
+   nano .env
+   ```
+   Sesuaikan isinya:
+   ```env
+   WORKER_PORT=8080
+   WORKER_TOKEN=buat_token_rahasia_panjang_disini_12345
+   PUBLIC_HOST=chal.domainanda.com  # atau IP Public Server B
+   PORT_MIN=30000
+   PORT_MAX=40000
+   CHALLENGES_DIR=/challenges
+   ```
+3. Jalankan worker di Server B:
+   ```bash
+   docker compose up -d --build
+   ```
+4. Pastikan worker aktif dengan memeriksa endpoint health:
+   ```bash
+   curl http://localhost:8080/api/health
+   # Respon yang diharapkan: {"status": "healthy", ...}
+   ```
 
-Contoh struktur direktori:
-```
+#### Tahap 2: Setup Server A (CTFd Master)
+1. Di Server A, jalankan CTFd:
+   ```bash
+   cd /path/ke/CTF-Platform
+   docker compose up -d --build
+   ```
+2. Buka browser dan login sebagai Admin di Server A:
+   - Navigasi ke menu **Compose** di navbar admin (`http://server-a/admin/compose`).
+   - Cari kartu **Challenge Runner Node Configuration**.
+   - Masukkan **Worker URL**: `http://IP_SERVER_B:8080`
+   - Masukkan **Worker Secret Token**: Token rahasia yang sama dengan yang diisi di Server B.
+   - Klik **Test Connection** (pastikan muncul notifikasi hijau *Connected successfully*).
+   - Klik **Save Node Settings**.
+
+3. **Selesai!** Mulai saat ini seluruh pembuatan, perpanjangan, dan penghapusan kontainer soal akan otomatis dialihkan ke Server B.
+
+---
+
+## 📦 Panduan Membuat Soal Dynamic Docker
+
+### 1. Struktur Direktori Soal
+Semua soal diletakkan di dalam direktori `challenges/`. Anda dapat mengelompokkannya ke dalam subkategori seperti `web/`, `pwn/`, `crypto/`, `reverse/`, dsb.:
+
+```text
 challenges/
-├── web_sample/
-│   ├── docker-compose.yml
-│   ├── Dockerfile
-│   └── index.php
-└── pwn_sample/
-    ├── docker-compose.yml
-    ├── Dockerfile
-    └── server.py
+├── web/
+│   ├── challenge-01-hidden-page/
+│   │   ├── docker-compose.yml
+│   │   ├── Dockerfile
+│   │   └── src/
+│   └── web_auth_bypass/
+│       ├── docker-compose.yml
+│       ├── Dockerfile
+│       └── app.py
+├── pwn/
+│   └── pwn_buffer_overflow/
+│       ├── docker-compose.yml
+│       ├── Dockerfile
+│       └── chall
+└── crypto/
+    └── custom_oracle/
+        └── docker-compose.yml
 ```
 
-### 2. Contoh Soal Web (HTTP)
-Buat file `challenges/web_sample/docker-compose.yml`:
+> 💡 **Deteksi Otomatis Subkategori:**
+> Saat admin membuat tantangan baru, dropdown direktori di admin panel akan secara otomatis menampilkan subkategori bertingkat (`── WEB ──`, `── PWN ──`, dsb.) dan mengisi formulir konfigurasi secara otomatis dari isi file compose!
+
+---
+
+### 2. Variabel Khusus: `${PORT}` dan `${FLAG}`
+Dalam file `docker-compose.yml`, gunakan variabel lingkungan standar berikut:
+* **`${PORT}`**: Port dinamis di sisi host yang dialokasikan otomatis oleh CTFd (rentang 30000–40000).
+* **`${FLAG}`**: Flag dinamis acak yang dibuat khusus untuk peserta yang menyalakan kontainer tersebut.
+
+---
+
+### 3. Contoh Soal Web (HTTP)
+Contoh file `challenges/web/web_sample/docker-compose.yml`:
 ```yaml
 services:
   web:
@@ -134,12 +239,20 @@ services:
       - "${PORT}:80"
     environment:
       - FLAG=${FLAG}
+    restart: unless-stopped
 ```
-* **`${PORT}`**: Port host dinamis yang disediakan oleh CTFd.
-* **`${FLAG}`**: Flag dinamis yang di-generate CTFd untuk pemain tersebut.
 
-### 3. Contoh Soal Pwn / Netcat (TCP)
-Buat file `challenges/pwn_sample/docker-compose.yml`:
+Di dalam kode aplikasi Web Anda (PHP/Python/Node.js), cukup baca environment variable `FLAG`:
+```python
+# Contoh Python Flask
+import os
+FLAG = os.environ.get("FLAG", "CTF{default_local_flag}")
+```
+
+---
+
+### 4. Contoh Soal Pwn / Netcat (TCP)
+Contoh file `challenges/pwn/pwn_sample/docker-compose.yml`:
 ```yaml
 services:
   chall:
@@ -148,54 +261,134 @@ services:
       - "${PORT}:1337"
     environment:
       - FLAG=${FLAG}
+    restart: unless-stopped
 ```
 
-### 4. Mendaftarkan Soal di Admin CTFd
-1. Masuk ke **Admin Panel** CTFd.
-2. Klik **Challenges** -> **+ Create Challenge**.
-3. Pilih tipe challenge: **`compose`**.
-4. Isi form:
-   * **Name**: Nama Soal (misal: *Easy Web Login*)
-   * **Category**: Web / Pwn / Misc
-   * **Compose Directory**: Pilih dari dropdown atau ketik nama folder di dalam `challenges/` (misal: `web_sample`).
-   * **Service Port**: Port internal container (misal: `80` untuk web, `1337` untuk nc).
-   * **Connection Protocol**: Pilih `HTTP` (link browser) atau `Direct / Netcat` (`nc host port`).
-   * **Container Lifetime**: Durasi container aktif dalam detik (default `1200` = 20 menit).
-   * **Max Extensions**: Batas perpanjangan waktu (default `3` kali).
-   * **Dynamic Flag per Container**: Centang untuk mengaktifkan flag dinamis per-pemain.
-   * **Dynamic Flag Template**: Pola flag, contoh: `CTF{compose_{token}}`.
-5. Klik **Create** dan atur status menjadi **Visible**.
-6. Selesai! Saat pemain membuka soal, akan muncul tombol **🚀 Launch Instance**.
-
----
-
-## 🛡 Fitur Admin Dashboard
-
-Di navbar Admin Panel, terdapat menu **`Compose Containers`** (`/admin/compose`):
-* Menampilkan jumlah seluruh kontainer aktif secara realtime.
-* Daftar folder soal yang terdeteksi di `challenges/`.
-* Tabel kontainer aktif:
-  * Pemain yang menjalankan
-  * Soal terkait & folder compose
-  * Port host yang digunakan
-  * Flag yang di-generate
-  * Sisa waktu aktif
-  * Tombol aksi:
-    * 🔄 **Restart**: Menjalankan `docker compose restart`.
-    * 🔨 **Rebuild**: Menjalankan `docker compose up -d --build`.
-    * 🗑 **Destroy**: Menghapus container seketika.
-
----
-
-## 🧹 Cara Reset Total (Fresh Install)
-
-Jika ingin membersihkan seluruh data (database kompetisi, sesi, dan sisa container) untuk memulai event baru:
+Peserta nantinya akan menerima petunjuk koneksi langsung berupa:
 ```bash
+nc <host> <port>
+```
+
+---
+
+### 5. Contoh Soal Kompleks Multi-Container (Web + DB)
+Inilah keunggulan utama arsitektur `docker compose` dibanding platform single-container lawas. Anda bisa men-deploy arsitektur multi-service lengkap:
+
+```yaml
+services:
+  web:
+    build: ./web
+    ports:
+      - "${PORT}:80"
+    environment:
+      - DB_HOST=db
+      - DB_USER=ctf_user
+      - DB_PASS=ctf_pass
+      - DB_NAME=challenge_db
+      - FLAG=${FLAG}
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  db:
+    image: mariadb:10.11
+    environment:
+      - MARIADB_ROOT_PASSWORD=supersecretroot
+      - MARIADB_DATABASE=challenge_db
+      - MARIADB_USER=ctf_user
+      - MARIADB_PASSWORD=ctf_pass
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: unless-stopped
+```
+
+---
+
+### 6. Cara Registrasi Soal di Admin CTFd
+1. Masuk ke **Admin Panel** CTFd.
+2. Buka menu **Challenges** lalu klik tombol **+ Create Challenge**.
+3. Pada pilihan tipe challenge, pilih **`compose`**.
+4. Lengkapi form yang disediakan:
+   * **Name**: Nama tantangan (contoh: *Dragonfly Marketplace*).
+   * **Category**: Kategori tantangan (Web / Pwn / Crypto / Forensics).
+   * **Compose Directory**: Pilih direktori soal dari dropdown (contoh: `web/challenge-01-hidden-page`).
+   * **Service Port**: Port internal kontainer yang diekspos (misal `80` untuk Web, `1337` untuk Pwn).
+   * **Connection Protocol**: Pilih `HTTP` (link web) atau `Direct / Netcat` (`nc host port`).
+   * **Container Lifetime**: Batas waktu aktif kontainer dalam detik (default `1200` = 20 menit).
+   * **Max Extensions**: Batas maksimal peserta boleh memperpanjang waktu (default `3` kali).
+   * **Dynamic Flag per Container**: Centang opsi ini agar setiap instance memiliki flag yang berbeda.
+   * **Dynamic Flag Template**: Pola flag yang akan di-generate, misalnya `CTF{compose_{token}}`.
+5. Klik **Create** dan ubah status tantangan menjadi **Visible**.
+6. Peserta sekarang dapat membuka soal dan mengklik tombol **🚀 Launch Instance**.
+
+---
+
+## 🛡️ Fitur Admin Dashboard (`/admin/compose`)
+
+Akses menu **Compose Containers** di bilah navigasi admin untuk mengakses control room infrastruktur:
+* 📊 **Statistik Realtime:** Jumlah kontainer aktif, daftar folder soal terdeteksi, dan status runner node.
+* 📋 **Tabel Kontainer Aktif:**
+  * Menampilkan user/tim pemilik, nama soal, path compose, port host yang dipetakan, nilai flag yang aktif, dan sisa waktu durasi.
+  * 🔄 **Restart:** Memulai ulang kontainer (`docker compose restart`).
+  * 🔨 **Rebuild & Start:** Membangun ulang image dari source code dan menjalankannya kembali (`docker compose up -d --build`).
+  * 🗑 **Force Destroy:** Mematikan dan membersihkan instance seketika (`docker compose down -v`).
+* ⚙️ **Public Host Configuration:** Menentukan IP/Domain publik yang ditampilkan ke peserta saat kontainer berhasil di-deploy.
+* 🌐 **Runner Node Configuration:** Beralih antara mode *Local Docker* dan *Remote Worker Node* kapan pun tanpa perlu restart service CTFd.
+
+---
+
+## 🦉 Mengaktifkan Owl CTF Theme
+
+Platform ini telah menyertakan tema kustom resmi **Owl CTF** dan **Owl CTF Halloween Edition**:
+1. Masuk ke **Admin Panel** CTFd.
+2. Klik menu **Config** -> **Theme**.
+3. Pada dropdown **Theme**, pilih:
+   * **`owl-ctf`**: Tema standar *Dark Obsidian & Crimson Glassmorphism*.
+   * **`owl-ctf-halloween`**: Edisi khusus bertema labu dan kelelawar bernuansa gelap.
+4. Klik **Update**.
+5. Muat ulang halaman beranda untuk menikmati tampilan visual arena hacking yang imersif!
+
+---
+
+## 🧹 Pemeliharaan & Reset Total (Fresh Install)
+
+Jika Anda selesai menyelenggarakan suatu event dan ingin membersihkan seluruh data (database kompetisi, akun user, upload file, cache Redis, dan kontainer yang masih berjalan) untuk memulai event baru:
+
+```bash
+# Jalankan script pembersih
 ./reset.sh
+
+# Bangun kembali sistem baru
 docker compose up -d --build
 ```
 
+> ⚠️ **Perhatian:** Skrip `./reset.sh` akan menghapus folder `.data/` dan file `.ctfd_secret_key`. Pastikan Anda telah membuat backup jika data kompetisi sebelumnya masih dibutuhkan!
+
 ---
 
-## 📄 Lisensi
-CTFd dilisensikan di bawah lisensi Apache 2.0. Plugin `ctfd_compose` dibuat sebagai solusi dynamic challenge berbasis Docker Compose.
+## ❓ FAQ & Troubleshooting
+
+#### 1. Peserta tidak dapat membuka link soal (Connection Refused / Timeout)
+* Pastikan firewall atau *Security Group* VPS Anda telah membuka rentang port publik **`30000–40000`** (TCP).
+* Pastikan konfigurasi **Public Host** di `/admin/compose` atau environment variable `COMPOSE_HOST` telah mengarah ke IP publik atau domain server yang tepat, bukan `127.0.0.1` atau `localhost`.
+
+#### 2. Kontainer tidak otomatis terhapus saat waktu habis
+* Layanan background cleanup berjalan setiap interval 30 detik. Tunggu sejenak atau periksa log kontainer CTFd:
+  ```bash
+  docker compose logs -f ctfd
+  ```
+
+#### 3. Kenapa tombol Launch terkunci dengan keterangan "Challenge Solved"?
+* Ini adalah fitur keamanan dan efisiensi resource. Begitu peserta berhasil mengumpulkan flag yang benar (solve), instance kontainer soal tersebut akan terkunci untuk mencegah botting atau eksploitasi beban berlebih.
+
+#### 4. Bagaimana cara mengubah rentang alokasi port dinamis?
+* Di mode Standalone: Anda dapat menyesuaikan rentang port di `CTFd/plugins/ctfd_compose/utils/docker_compose.py` (`PORT_MIN` dan `PORT_MAX`).
+* Di mode Multi-Server: Sesuaikan nilai `PORT_MIN` dan `PORT_MAX` pada file `worker/.env` di Server B.
+
+---
+
+## 📄 Lisensi & Kredit
+
+* **Core Platform:** [CTFd](https://github.com/CTFd/CTFd) berlisensi di bawah lisensi Apache 2.0.
+* **Dynamic Plugin & Platform Customization:** Dikembangkan oleh [Rizki Catur Maulana (@Rizzkiy)](https://github.com/Rizzkiy) bersama keluarga besar [SMKN 8 Malang](https://github.com/Rizzkiy).
+* **Owl CTF Theme:** Desain visual dan antarmuka berlisensi di bawah lisensi MIT.

@@ -1,0 +1,18 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "8008:5000"
+    depends_on:
+      - internal
+    networks:
+      - owlbatch
+    restart: unless-stopped
+  internal:
+    build: ./internal
+    networks:
+      - owlbatch
+    restart: unless-stopped
+
+networks:
+  owlbatch:

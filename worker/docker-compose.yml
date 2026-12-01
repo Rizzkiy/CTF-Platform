@@ -1,0 +1,15 @@
+services:
+  worker:
+    build: .
+    restart: always
+    ports:
+      - "${WORKER_PORT:-8080}:8080"
+    environment:
+      - WORKER_TOKEN=${WORKER_TOKEN:-changeme_super_secret_token}
+      - PUBLIC_HOST=${PUBLIC_HOST:-}
+      - CHALLENGES_DIR=/challenges
+      - PORT_MIN=30000
+      - PORT_MAX=40000
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../challenges:/challenges

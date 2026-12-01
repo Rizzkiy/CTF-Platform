@@ -183,3 +183,34 @@ class ComposeChallengeType(BaseChallenge):
                 return True, "Correct"
 
         return False, "Incorrect"
+
+    @classmethod
+    def solve(cls, user, team, challenge, request):
+        super().solve(user, team, challenge, request)
+
+        # Automatically stop and destroy container when solved
+        containers = []
+        if team:
+            member_ids = [m.id for m in team.members]
+            containers = ComposeContainer.query.filter(
+                ComposeContainer.user_id.in_(member_ids),
+                ComposeContainer.challenge_id == challenge.id,
+            ).all()
+        else:
+            c = ComposeContainer.query.filter_by(
+                user_id=user.id,
+                challenge_id=challenge.id,
+            ).first()
+            if c:
+                containers = [c]
+
+        for container in containers:
+            try:
+                compose_down(container.project_name, container.compose_dir)
+            except Exception:
+                pass
+            db.session.delete(container)
+
+        if containers:
+            db.session.commit()
+
