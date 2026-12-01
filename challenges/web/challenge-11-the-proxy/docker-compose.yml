@@ -1,0 +1,18 @@
+services:
+  web:
+    build: ./src/web
+    ports:
+      - "8011:5000"
+    depends_on:
+      - internal
+    networks:
+      - owl11
+    restart: unless-stopped
+  internal:
+    build: ./src/internal
+    networks:
+      - owl11
+    restart: unless-stopped
+
+networks:
+  owl11:
