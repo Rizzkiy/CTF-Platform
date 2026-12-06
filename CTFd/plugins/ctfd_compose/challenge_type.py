@@ -21,7 +21,11 @@ from CTFd.models import (
 from CTFd.plugins.challenges import BaseChallenge
 from CTFd.plugins.flags import get_flag_class
 from CTFd.utils.user import get_current_user
-from CTFd.plugins.ctfd_compose.models import ComposeChallenge, ComposeContainer
+from CTFd.plugins.ctfd_compose.models import (
+    ComposeChallenge,
+    ComposeContainer,
+    owner_user_ids,
+)
 from CTFd.plugins.ctfd_compose.utils.docker_compose import compose_down
 
 
@@ -167,10 +171,10 @@ class ComposeChallengeType(BaseChallenge):
 
         # Check dynamic flag first if enabled
         if challenge.dynamic_flag:
-            container = ComposeContainer.query.filter_by(
-                user_id=user.id,
-                challenge_id=challenge.id,
-                status="running",
+            container = ComposeContainer.query.filter(
+                ComposeContainer.user_id.in_(owner_user_ids(user)),
+                ComposeContainer.challenge_id == challenge.id,
+                ComposeContainer.status == "running",
             ).first()
 
             if container and container.flag and submission == container.flag.strip():
@@ -188,21 +192,11 @@ class ComposeChallengeType(BaseChallenge):
     def solve(cls, user, team, challenge, request):
         super().solve(user, team, challenge, request)
 
-        # Automatically stop and destroy container when solved
-        containers = []
-        if team:
-            member_ids = [m.id for m in team.members]
-            containers = ComposeContainer.query.filter(
-                ComposeContainer.user_id.in_(member_ids),
-                ComposeContainer.challenge_id == challenge.id,
-            ).all()
-        else:
-            c = ComposeContainer.query.filter_by(
-                user_id=user.id,
-                challenge_id=challenge.id,
-            ).first()
-            if c:
-                containers = [c]
+        # Automatically stop and destroy the team's shared container when solved
+        containers = ComposeContainer.query.filter(
+            ComposeContainer.user_id.in_(owner_user_ids(user)),
+            ComposeContainer.challenge_id == challenge.id,
+        ).all()
 
         for container in containers:
             try:

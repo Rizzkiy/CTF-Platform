@@ -1,0 +1,7 @@
+services:
+  chall:
+    build: .
+    ports:
+      - "${PORT}:8000"
+    environment:
+      - FLAG=${FLAG}

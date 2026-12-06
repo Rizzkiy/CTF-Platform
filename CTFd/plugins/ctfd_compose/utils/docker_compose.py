@@ -263,6 +263,18 @@ def allocate_port(min_port: int = 30000, max_port: int = 40000, max_attempts: in
     raise RuntimeError("Could not find an open host port after multiple checks")
 
 
+def get_max_containers_per_team() -> int:
+    """
+    Maximum concurrent containers per team (per user in users mode).
+    Priority: COMPOSE_MAX_PER_TEAM env, CTFd Config ("compose_max_per_team"), default 3.
+    """
+    raw = os.environ.get("COMPOSE_MAX_PER_TEAM") or get_config("compose_max_per_team") or 3
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return 3
+
+
 def generate_flag(template: str = "CTF{compose_{token}}") -> str:
     """
     Generates dynamic flag from template.

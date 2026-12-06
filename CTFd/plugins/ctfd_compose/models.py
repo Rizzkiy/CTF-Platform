@@ -1,5 +1,12 @@
 from datetime import datetime
-from CTFd.models import db, Challenges
+from CTFd.models import db, Challenges, Users
+
+
+def owner_user_ids(user):
+    """User ids sharing the same container owner (team members, or the user alone)."""
+    if getattr(user, "team_id", None):
+        return [u.id for u in Users.query.filter_by(team_id=user.team_id).all()]
+    return [user.id]
 
 
 class ComposeChallenge(Challenges):

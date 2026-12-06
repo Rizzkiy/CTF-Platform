@@ -1,63 +1,63 @@
 # ⚡ CTFd-Compose Remote Worker Node (Server B)
 
-Worker Node adalah service ringan yang berjalan di **Server B (Challenge Server)** untuk menjalankan dan mengelola kontainer soal secara terisolasi dari Server Utama (CTFd Master).
+The Worker Node is a lightweight service that runs on **Server B (Challenge Server)** to execute and manage challenge containers in isolation from the main server (CTFd Master).
 
 ---
 
-## 🚀 Panduan Setup di Server B (Challenge Server)
+## 🚀 Setup Guide for Server B (Challenge Server)
 
-### 1. Prasyarat
-- Server B terpasang **Docker** dan **Docker Compose**.
-- Port `8080` (API Worker) dapat diakses oleh Server A (CTFd Master).
-- Port rentang `30000–40000` (port kontainer peserta) terbuka ke publik/peserta.
+### 1. Prerequisites
+- **Docker** and **Docker Compose** installed on Server B.
+- Port `8080` (Worker API) reachable from Server A (CTFd Master).
+- The port range `30000–40000` (participant container ports) open to the public/participants.
 
-### 2. Copy Folder Soal & Worker ke Server B
-Di Server B, siapkan struktur folder:
+### 2. Copy the Challenge and Worker Folders to Server B
+On Server B, prepare this folder structure:
 ```text
 /opt/ctfd-worker/
-├── challenges/          <-- Folder semua soal (web/, pwn/, dll.)
-└── worker/              <-- Folder service worker ini
+├── challenges/          <-- All challenge folders (web/, pwn/, etc.)
+└── worker/              <-- This worker service folder
     ├── Dockerfile
     ├── docker-compose.yml
     ├── server.py
     └── .env
 ```
 
-### 3. Konfigurasi `.env`
-Di dalam folder `worker/`, buat file `.env` (atau copy dari `.env.example`):
+### 3. Configure `.env`
+Inside the `worker/` folder, create a `.env` file (or copy it from `.env.example`):
 ```bash
 cp .env.example .env
 nano .env
 ```
-Isi dengan:
+Fill it in with:
 ```env
 WORKER_PORT=8080
-WORKER_TOKEN=token_rahasia_anda_disini
-PUBLIC_HOST=chal.domainanda.com   # atau IP Public Server B
+WORKER_TOKEN=your_secret_token_here
+PUBLIC_HOST=chal.yourdomain.com   # or Server B's public IP
 ```
 
-### 4. Jalankan Worker di Server B
+### 4. Start the Worker on Server B
 ```bash
 cd /opt/ctfd-worker/worker
 docker compose up -d --build
 ```
 
-Cek apakah worker sudah aktif:
+Check whether the worker is running:
 ```bash
 curl http://localhost:8080/api/health
 ```
-Harus mengembalikan respon: `{"status": "healthy", ...}`.
+It should return: `{"status": "healthy", ...}`.
 
 ---
 
-## 🔗 Hubungkan ke Server A (CTFd Master)
+## 🔗 Connect to Server A (CTFd Master)
 
-1. Buka browser ke **Admin Panel CTFd** di Server A.
-2. Buka menu **Compose** (`/admin/compose`).
-3. Pada kartu **Remote Worker Node Configuration**:
-   - Masukkan **Worker URL**: `http://IP_SERVER_B:8080` (atau domain worker Anda).
-   - Masukkan **Worker Secret Token**: `token_rahasia_anda_disini`.
-   - Klik **Test Connection** (pastikan muncul tanda hijau *"Connected successfully"*).
-   - Klik **Save Node Settings**.
+1. Open the **CTFd Admin Panel** on Server A in a browser.
+2. Open the **Compose** menu (`/admin/compose`).
+3. In the **Remote Worker Node Configuration** card:
+   - Enter the **Worker URL**: `http://SERVER_B_IP:8080` (or your worker domain).
+   - Enter the **Worker Secret Token**: `your_secret_token_here`.
+   - Click **Test Connection** (a green *"Connected successfully"* notice should appear).
+   - Click **Save Node Settings**.
 
-Selesai! Sekarang semua soal akan otomatis di-build, dijalankan, dan dihentikan di Server B, sementara Server A tetap aman dan ringan.
+Done! All challenges will now be built, started, and stopped automatically on Server B while Server A stays secure and lightweight.

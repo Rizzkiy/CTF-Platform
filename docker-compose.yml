@@ -16,6 +16,7 @@ services:
       - REVERSE_PROXY=true
       - CHALLENGES_DIR=/challenges
       - COMPOSE_HOST=${COMPOSE_HOST:-}
+      - COMPOSE_MAX_PER_TEAM=${COMPOSE_MAX_PER_TEAM:-3}
       - WORKER_URL=${WORKER_URL:-}
       - WORKER_TOKEN=${WORKER_TOKEN:-}
     volumes:
