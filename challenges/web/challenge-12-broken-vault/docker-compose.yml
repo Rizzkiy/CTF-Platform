@@ -1,6 +1,0 @@
-services:
-  web:
-    build: ./src
-    ports:
-      - "8012:5000"
-    restart: unless-stopped

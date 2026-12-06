@@ -5,7 +5,11 @@ from CTFd.models import Users, Solves, db
 from CTFd.utils import get_config, set_config
 from CTFd.utils.decorators import admins_only, authed_only
 from CTFd.utils.user import get_current_user
-from CTFd.plugins.ctfd_compose.models import ComposeChallenge, ComposeContainer
+from CTFd.plugins.ctfd_compose.models import (
+    ComposeChallenge,
+    ComposeContainer,
+    owner_user_ids,
+)
 from CTFd.plugins.ctfd_compose.utils.docker_compose import (
     allocate_port,
     compose_down,
@@ -13,6 +17,7 @@ from CTFd.plugins.ctfd_compose.utils.docker_compose import (
     compose_restart,
     compose_up,
     generate_flag,
+    get_max_containers_per_team,
     get_public_host,
     list_available_challenges,
     test_worker_connection,
@@ -33,10 +38,22 @@ def is_challenge_solved(user, challenge_id):
     )
 
 
+def team_containers(user, challenge_id=None):
+    """Active containers owned by the user's team (or the user in users mode)."""
+    query = ComposeContainer.query.filter(
+        ComposeContainer.user_id.in_(owner_user_ids(user)),
+        ComposeContainer.status == "running",
+    )
+    if challenge_id is not None:
+        query = query.filter(ComposeContainer.challenge_id == challenge_id)
+    return query.all()
+
+
 def format_container_data(container: ComposeContainer, challenge: ComposeChallenge):
     now = datetime.utcnow()
     remaining = max(0, int((container.expires_at - now).total_seconds()))
     host = get_public_host()
+    creator = Users.query.filter_by(id=container.user_id).first()
 
     if challenge.redirect_type == "http":
         conn_str = f"http://{host}:{container.port}"
@@ -57,6 +74,8 @@ def format_container_data(container: ComposeContainer, challenge: ComposeChallen
         "renew_count": container.renew_count,
         "max_renew": challenge.max_renew,
         "renews_left": max(0, challenge.max_renew - container.renew_count),
+        "created_by": creator.name if creator else f"User #{container.user_id}",
+        "shared": bool(creator and creator.team_id),
     }
 
 
@@ -80,17 +99,11 @@ def get_container():
     if is_challenge_solved(user, challenge.id):
         return jsonify({"success": True, "data": {"status": "solved"}})
 
-    container = ComposeContainer.query.filter_by(
-        user_id=user.id,
-        challenge_id=challenge_id,
-        status="running",
-    ).first()
-
-    if not container:
-        return jsonify({"success": True, "data": {"status": "stopped"}})
+    containers = team_containers(user, challenge_id)
+    container = containers[0] if containers else None
 
     now = datetime.utcnow()
-    if container.expires_at <= now:
+    if container and container.expires_at <= now:
         # Expired - clean up
         try:
             compose_down(container.project_name, container.compose_dir)
@@ -98,9 +111,24 @@ def get_container():
             pass
         db.session.delete(container)
         db.session.commit()
-        return jsonify({"success": True, "data": {"status": "stopped"}})
+        container = None
 
-    return jsonify({"success": True, "data": format_container_data(container, challenge)})
+    if not container:
+        return jsonify({
+            "success": True,
+            "data": {
+                "status": "stopped",
+                "team_active": len(team_containers(user)),
+                "max_containers": get_max_containers_per_team(),
+            },
+        })
+
+    payload = format_container_data(container, challenge)
+    payload.update({
+        "team_active": len(team_containers(user)),
+        "max_containers": get_max_containers_per_team(),
+    })
+    return jsonify({"success": True, "data": payload})
 
 
 @compose_api.route("/api/v1/plugins/ctfd_compose/container", methods=["POST"])
@@ -126,43 +154,51 @@ def start_container():
             "message": "Challenge already solved! You cannot launch a new container.",
         }), 400
 
-    # Check if user already has this container running
-    existing = ComposeContainer.query.filter_by(
-        user_id=user.id,
-        challenge_id=challenge.id,
-        status="running",
-    ).first()
-
-    if existing:
-        if existing.expires_at > datetime.utcnow():
-            return jsonify({
-                "success": True,
-                "data": format_container_data(existing, challenge),
-                "message": "Container already running",
-            })
-        else:
-            # Clean expired
+    # Drop expired containers first so they do not count against the team limit
+    now = datetime.utcnow()
+    active = team_containers(user)
+    cleaned = False
+    for c in list(active):
+        if c.expires_at <= now:
             try:
-                compose_down(existing.project_name, existing.compose_dir)
+                compose_down(c.project_name, c.compose_dir)
             except Exception:
                 pass
-            db.session.delete(existing)
-            db.session.commit()
-
-    # Limit to 1 active container across all challenges per user to prevent resource exhaustion
-    active_other = ComposeContainer.query.filter_by(
-        user_id=user.id,
-        status="running",
-    ).first()
-
-    if active_other:
-        # Automatically clean up previously running container for this user
-        try:
-            compose_down(active_other.project_name, active_other.compose_dir)
-        except Exception:
-            pass
-        db.session.delete(active_other)
+            db.session.delete(c)
+            active.remove(c)
+            cleaned = True
+    if cleaned:
         db.session.commit()
+
+    # One shared container per team per challenge
+    existing = next((c for c in active if c.challenge_id == challenge.id), None)
+    if existing:
+        return jsonify({
+            "success": True,
+            "data": format_container_data(existing, challenge),
+            "message": "Your team already has a container running for this challenge",
+        })
+
+    # Cap concurrent containers per team; user must destroy one first
+    limit = get_max_containers_per_team()
+    if len(active) >= limit:
+        active_ids = [c.challenge_id for c in active]
+        running = {
+            c.id: c.name
+            for c in ComposeChallenge.query.filter(
+                ComposeChallenge.id.in_(active_ids)
+            ).all()
+        }
+        names = ", ".join(
+            f"{running.get(cid, f'#{cid}')} (#{cid})" for cid in active_ids
+        )
+        return jsonify({
+            "success": False,
+            "message": (
+                f"Team container limit reached ({len(active)}/{limit}). "
+                f"Destroy one of these first: {names}."
+            ),
+        }), 400
 
     try:
         port = allocate_port()
@@ -221,11 +257,10 @@ def renew_container():
     if not challenge:
         return jsonify({"success": False, "message": "Challenge not found"}), 404
 
-    container = ComposeContainer.query.filter_by(
-        user_id=user.id,
-        challenge_id=challenge.id,
-        status="running",
-    ).first()
+    container = next(
+        iter(team_containers(user, challenge.id)),
+        None,
+    )
 
     if is_challenge_solved(user, challenge.id):
         return jsonify({"success": False, "message": "Challenge already solved"}), 400
@@ -262,11 +297,10 @@ def destroy_container():
     if not challenge_id:
         return jsonify({"success": False, "message": "Missing challenge_id"}), 400
 
-    container = ComposeContainer.query.filter_by(
-        user_id=user.id,
-        challenge_id=challenge_id,
-        status="running",
-    ).first()
+    container = next(
+        iter(team_containers(user, challenge_id)),
+        None,
+    )
 
     if not container:
         return jsonify({"success": True, "message": "Container already stopped."})

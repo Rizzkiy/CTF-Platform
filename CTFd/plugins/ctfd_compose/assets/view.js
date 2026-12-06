@@ -79,6 +79,11 @@
                 if ($) {
                     $('#compose-badge').removeClass('bg-secondary bg-danger bg-light text-dark').addClass('bg-success text-white').text('Running');
                     $('#compose-connection-input').val(data.connection);
+                    $('#compose-created-by').text(data.created_by || '--');
+                    $('#compose-owner-line').toggle(Boolean(data.shared));
+                    if (data.max_containers !== undefined) {
+                        $('#compose-usage').text(`Team containers: ${data.team_active}/${data.max_containers}`);
+                    }
 
                     if (data.redirect_type === 'http') {
                         $('#compose-link-open').attr('href', data.connection).show();
@@ -114,6 +119,9 @@
             } else {
                 if ($) {
                     $('#compose-badge').removeClass('bg-success text-white').addClass('bg-secondary text-white').text('Stopped');
+                    if (res.data && res.data.max_containers !== undefined) {
+                        $('#compose-usage').text(`Team containers: ${res.data.team_active}/${res.data.max_containers}`);
+                    }
                     $('#compose-running').hide();
                     $('#compose-solved').hide();
                     $('#compose-stopped').show();
@@ -159,7 +167,7 @@
             if ($) $('#compose-loading').hide();
             if (res.success) {
                 loadContainerInfo();
-                showAlert("Success", "Your container instance has been deployed!");
+                showAlert("Success", "Your team container has been deployed!");
             } else {
                 showAlert("Error", res.message || "Failed to launch container");
                 loadContainerInfo();
@@ -203,7 +211,7 @@
 
     CTFd._internal.challenge.destroyContainer = function () {
         if (!CTFd._internal.challenge.data || !CTFd._internal.challenge.data.id) return;
-        if (!confirm("Are you sure you want to stop and destroy this container instance?")) return;
+        if (!confirm("Stop and destroy this container? All team members will lose access.")) return;
 
         const challengeId = CTFd._internal.challenge.data.id;
         const url = `/api/v1/plugins/ctfd_compose/container`;
@@ -224,7 +232,7 @@
             if ($) $('#compose-loading').hide();
             if (res.success) {
                 loadContainerInfo();
-                showAlert("Success", "Your container has been destroyed.");
+                showAlert("Success", "Team container has been destroyed.");
             } else {
                 showAlert("Error", res.message || "Failed to stop container.");
                 loadContainerInfo();

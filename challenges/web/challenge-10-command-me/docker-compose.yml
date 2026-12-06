@@ -1,6 +1,0 @@
-services:
-  web:
-    build: .
-    ports:
-      - "8010:5000"
-    restart: unless-stopped
